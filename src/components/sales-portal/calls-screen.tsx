@@ -2,11 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { useAuth } from "@/components/auth-provider";
 import { Alert, Badge, Button, Field, PageHeader, SelectInput, StateBlock, TextInput } from "@/components/ui";
 import { describeApiError, fieldErrors } from "@/lib/api/errors";
 import { SALES_LIST_PAGE_SIZE, getCall, listCalls, listLeads, logCall } from "@/lib/api/resources";
-import { isSalesRole } from "@/lib/api/session";
 import type { CallDetail, CallDirection, CallListItem, CallResult, LeadListItem, LogCallInput } from "@/lib/api/types";
 import { formatLocalDateTime, localDateTimeToIso } from "@/lib/format";
 import { mondayOf, toYmd } from "@/lib/sales-portal";
@@ -37,8 +35,6 @@ function hhmm(value: string): string {
 }
 
 export function CallsScreen() {
-  const { user } = useAuth();
-  const admin = !isSalesRole(user?.role);
   const range = weekRange();
   const [calls, setCalls] = useState<CallListItem[]>([]);
   const [page, setPage] = useState(1);
@@ -307,12 +303,13 @@ export function CallsScreen() {
       {!loading && !error && calls.length === 0 ? <StateBlock title="No calls this week." /> : null}
       {calls.length > 0 ? (
         <div className="overflow-x-auto rounded-2xl border border-line bg-card">
-          <table className="w-full min-w-[860px] text-left text-sm">
+          <table className="w-full min-w-[1040px] text-left text-sm">
             <thead className="bg-paper text-xs tracking-wide text-muted uppercase">
               <tr>
                 <th className="px-4 py-3 font-semibold">When</th>
-                <th className="px-4 py-3 font-semibold">Person</th>
-                {admin ? <th className="px-4 py-3 font-semibold">Sales executive</th> : null}
+                <th className="px-4 py-3 font-semibold">Lead</th>
+                <th className="px-4 py-3 font-semibold">Phone</th>
+                <th className="px-4 py-3 font-semibold">Owner</th>
                 <th className="px-4 py-3 font-semibold">Direction</th>
                 <th className="px-4 py-3 font-semibold">Duration</th>
                 <th className="px-4 py-3 font-semibold">Result</th>
@@ -333,17 +330,19 @@ export function CallsScreen() {
                         {call.name}
                       </Link>
                     ) : (
-                      <span className="font-semibold">{call.name}</span>
+                      <span className="font-semibold">{call.name || "—"}</span>
                     )}
-                    <span className="mt-0.5 block text-xs text-muted">{call.phone}</span>
                   </td>
-                  {admin ? <td className="px-4 py-3">{call.ownerName || "—"}</td> : null}
+                  <td className="px-4 py-3">{call.phone || "—"}</td>
+                  <td className="px-4 py-3">{call.ownerName || "—"}</td>
                   <td className="px-4 py-3">{call.direction}</td>
                   <td className="px-4 py-3">{call.durationLabel || "—"}</td>
                   <td className="px-4 py-3">
                     <Badge tone={resultTone(call.result)}>{call.result}</Badge>
                   </td>
-                  <td className="px-4 py-3 text-muted">{call.recordingAvailable ? "Available" : "—"}</td>
+                  <td className="px-4 py-3 text-muted">
+                    {call.recordingAvailable && call.result === "Connected" ? "Available" : "—"}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -368,6 +367,38 @@ export function CallsScreen() {
           {detail ? (
             <dl className="mt-4 grid gap-3 sm:grid-cols-3">
               <div>
+                <dt className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">Lead</dt>
+                <dd className="mt-1 text-sm">
+                  {detail.leadId ? (
+                    <Link href={`/today?lead=${detail.leadId}`} className="font-semibold text-pine hover:underline">
+                      {detail.name || "Lead"}
+                    </Link>
+                  ) : (
+                    detail.name || "—"
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">Phone</dt>
+                <dd className="mt-1 text-sm">{detail.phone || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">Owner</dt>
+                <dd className="mt-1 text-sm">{detail.ownerName || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">Direction</dt>
+                <dd className="mt-1 text-sm">{detail.direction}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">Result</dt>
+                <dd className="mt-1 text-sm">{detail.result}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">Duration</dt>
+                <dd className="mt-1 text-sm">{detail.durationLabel || "—"}</dd>
+              </div>
+              <div>
                 <dt className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">Started</dt>
                 <dd className="mt-1 text-sm">{formatLocalDateTime(detail.startedAt)}</dd>
               </div>
@@ -378,13 +409,7 @@ export function CallsScreen() {
               <div>
                 <dt className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">Recording</dt>
                 <dd className="mt-1 text-sm">
-                  {detail.recordingUrl ? (
-                    <a href={detail.recordingUrl} className="font-semibold text-pine hover:underline" target="_blank" rel="noreferrer">
-                      Open recording
-                    </a>
-                  ) : (
-                    "—"
-                  )}
+                  {detail.recordingAvailable && detail.result === "Connected" ? "A recording is available." : "—"}
                 </dd>
               </div>
             </dl>

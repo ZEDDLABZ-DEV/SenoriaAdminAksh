@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { useIntegrations } from "@/components/sales-portal/integrations-provider";
 import { Alert, Avatar, Badge, Button, PageHeader, StateBlock, TextArea, TextInput } from "@/components/ui";
@@ -14,6 +14,7 @@ import {
   assignLead,
   getLead,
   getLeadQueueSummary,
+  listCalls,
   listLeads,
   listMeetings,
   listSalespeople,
@@ -34,7 +35,7 @@ import type {
   SalespersonListItem,
 } from "@/lib/api/types";
 import { formatLocalDateTime, formatLocalTime, initials } from "@/lib/format";
-import { callOutcome, outlookOutcome } from "@/lib/integrations";
+import { callOutcome, outlookOutcome, startCallErrorMessage } from "@/lib/integrations";
 import { LEAD_STAGES, QUEUE_FILTERS, toYmd, type QueueFilter } from "@/lib/sales-portal";
 
 const OUTCOMES: NoteOutcome[] = ["Connected", "No answer", "Voicemail", "Booked"];
@@ -52,7 +53,7 @@ export function TodayScreen() {
   const params = useSearchParams();
   const requested = params.get("lead") ?? "";
   const { user } = useAuth();
-  const { status } = useIntegrations();
+  const { status, settled } = useIntegrations();
   const phoneOn = status.ringcentral.enabled;
   const outlookOn = status.outlook.enabled;
   const zohoOn = status.zoho.enabled;
@@ -79,8 +80,15 @@ export function TodayScreen() {
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState("");
   const [saved, setSaved] = useState("");
+  const leadIdRef = useRef(selectedId);
+  leadIdRef.current = selectedId;
+  const startingCall = useRef(false);
   const [calling, setCalling] = useState(false);
+  const [callHidden, setCallHidden] = useState(false);
+  const [ringing, setRinging] = useState(false);
+  const [refreshingCall, setRefreshingCall] = useState(false);
   const [callNote, setCallNote] = useState<{ ok: boolean; message: string } | null>(null);
+  const [callError, setCallError] = useState("");
   const [outlookPendingId, setOutlookPendingId] = useState("");
   const [outlookNote, setOutlookNote] = useState<{ id: string; ok: boolean; message: string } | null>(null);
 
@@ -166,6 +174,9 @@ export function TodayScreen() {
     setActionError("");
     setSaved("");
     setCallNote(null);
+    setCallError("");
+    setCallHidden(false);
+    setRinging(false);
     setOutlookNote(null);
     getLead(selectedId)
       .then((lead) => {
@@ -260,16 +271,53 @@ export function TodayScreen() {
   }
 
   async function onCall() {
-    if (!detail || calling || !phoneOn) return;
+    const mayCall = Boolean(detail && (admin || detail.ownerId === user?.id) && phoneOn && detail.phone.trim() && !callHidden);
+    if (!detail || startingCall.current || !mayCall) return;
+    const leadId = detail.id;
+    startingCall.current = true;
     setCalling(true);
     setCallNote(null);
+    setCallError("");
     try {
-      const result = await startLeadCall(detail.id);
-      setCallNote(callOutcome(result));
+      const result = await startLeadCall(leadId);
+      if (leadIdRef.current !== leadId) return;
+      const outcome = callOutcome(result);
+      if (outcome.hideCall) {
+        setCallHidden(true);
+        setRinging(false);
+        setCallNote(null);
+        return;
+      }
+      setRinging(outcome.ok);
+      setCallNote(outcome.message ? { ok: outcome.ok, message: outcome.message } : null);
     } catch (caught) {
-      setCallNote({ ok: false, message: describeApiError(caught) });
+      if (leadIdRef.current !== leadId) return;
+      setRinging(false);
+      setCallNote({ ok: false, message: startCallErrorMessage(caught) });
     } finally {
+      startingCall.current = false;
       setCalling(false);
+    }
+  }
+
+  async function onHungUp() {
+    if (!detail || refreshingCall) return;
+    const leadId = detail.id;
+    setRefreshingCall(true);
+    setCallError("");
+    try {
+      const [, updated] = await Promise.all([
+        listCalls({ leadId, page: 1, pageSize: SALES_LIST_PAGE_SIZE }),
+        getLead(leadId),
+      ]);
+      if (leadIdRef.current !== leadId) return;
+      replaceLead(updated);
+      setRinging(false);
+      setCallNote(null);
+    } catch (caught) {
+      setCallError(describeApiError(caught));
+    } finally {
+      setRefreshingCall(false);
     }
   }
 
@@ -293,6 +341,9 @@ export function TodayScreen() {
   }
 
   const knownOwner = people.some((person) => person.id === detail?.ownerId);
+  const mayCallLead = admin || (!!detail?.ownerId && detail.ownerId === user?.id);
+  const showCall = settled && phoneOn && Boolean(detail?.phone?.trim()) && mayCallLead && !callHidden;
+  const showPhoneOff = settled && Boolean(detail?.phone?.trim()) && mayCallLead && (!phoneOn || callHidden);
 
   return (
     <div>
@@ -383,20 +434,32 @@ export function TodayScreen() {
                   <div>
                     <h2 className="font-display text-3xl text-ink">{personName(detail)}</h2>
                     <p className="text-sm text-muted">
-                      {detail.phone} · {detail.email || "No email"}
+                      {detail.phone || "No phone"} · {detail.email || "No email"}
                     </p>
-                    {phoneOn ? (
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <Button variant="secondary" disabled={calling || !detail.phone} onClick={() => void onCall()}>
-                          {calling ? "Starting…" : "Call"}
-                        </Button>
-                        {callNote ? (
-                          <p className={`text-sm ${callNote.ok ? "text-muted" : "text-danger"}`}>{callNote.message}</p>
+                    {showCall || ringing || callNote || callError ? (
+                      <div className="mt-2 space-y-2">
+                        {showCall || ringing ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {showCall ? (
+                              <Button variant="secondary" disabled={calling} onClick={() => void onCall()}>
+                                {calling ? "Starting…" : "Call"}
+                              </Button>
+                            ) : null}
+                            {ringing ? (
+                              <Button variant="secondary" disabled={refreshingCall} onClick={() => void onHungUp()}>
+                                {refreshingCall ? "Updating…" : "Hung up"}
+                              </Button>
+                            ) : null}
+                          </div>
                         ) : null}
+                        {callNote ? (
+                          <p className={`text-sm ${callNote.ok ? "text-ink" : "text-danger"}`}>{callNote.message}</p>
+                        ) : null}
+                        {callError ? <p className="text-sm text-danger">{callError}</p> : null}
                       </div>
-                    ) : (
+                    ) : showPhoneOff ? (
                       <p className="mt-1 text-sm text-muted">Phone not connected.</p>
-                    )}
+                    ) : null}
                   </div>
                 </div>
                 <Badge tone={stageTone(detail.stage)}>{detail.source}</Badge>
