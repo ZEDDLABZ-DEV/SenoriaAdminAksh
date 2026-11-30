@@ -29,6 +29,8 @@ import {
   parseLeadPage,
   parseLeadQueueSummary,
   parseIntegrationsStatus,
+  parseMicrosoftCalendarConnect,
+  parseMicrosoftCalendarDisconnect,
   parseOutlookSync,
   parseStartLeadCall,
   parseSales,
@@ -87,6 +89,7 @@ import type {
   LeadListQuery,
   LeadQueueSummary,
   IntegrationsStatus,
+  MicrosoftCalendarConnectResult,
   LogCallInput,
   OutlookSyncResult,
   StartLeadCallResult,
@@ -1014,6 +1017,23 @@ export async function getIntegrationsStatus(): Promise<IntegrationsStatus> {
     query: { timeZoneOffset: salesOffset() },
   });
   return parseIntegrationsStatus(body);
+}
+
+export async function connectMicrosoftCalendar(): Promise<MicrosoftCalendarConnectResult> {
+  const body = await apiRequest("/integrations/microsoft/connect", {
+    headers: salesHeaders(),
+    query: { timeZoneOffset: salesOffset() },
+  });
+  return parseMicrosoftCalendarConnect(body);
+}
+
+export async function disconnectMicrosoftCalendar(): Promise<{ connected: boolean }> {
+  const body = await apiRequest("/integrations/microsoft/connection", {
+    method: "DELETE",
+    headers: salesHeaders(),
+    query: { timeZoneOffset: salesOffset() },
+  });
+  return parseMicrosoftCalendarDisconnect(body);
 }
 
 export async function startLeadCall(leadId: string): Promise<StartLeadCallResult> {

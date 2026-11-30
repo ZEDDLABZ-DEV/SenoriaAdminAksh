@@ -73,6 +73,8 @@ import type {
   SalespersonListItem,
   IntegrationVendorStatus,
   IntegrationsStatus,
+  MicrosoftCalendarConnectResult,
+  MicrosoftCalendarStatus,
   OutlookSyncResult,
   StartLeadCallResult,
   TimelineKind,
@@ -1574,7 +1576,8 @@ function integrationPayload(body: unknown): Record<string, unknown> | null {
     !("ringcentral" in first) &&
     !("meta" in first) &&
     !("outlook" in first) &&
-    !("zoho" in first);
+    !("zoho" in first) &&
+    !("microsoftCalendar" in first);
   return peeled ? nested : first;
 }
 
@@ -1586,13 +1589,29 @@ function parseVendorStatus(value: unknown): IntegrationVendorStatus {
   };
 }
 
+function parseMicrosoftCalendarStatus(value: unknown): MicrosoftCalendarStatus {
+  const record = asRecord(value);
+  if (!record) {
+    return { enabled: false, configured: false, connected: false, accountEmail: null };
+  }
+  return {
+    enabled: bool(record.enabled),
+    configured: bool(record.configured),
+    connected: bool(record.connected),
+    accountEmail: nullableStr(record.accountEmail),
+  };
+}
+
 function nestedId(value: unknown): string | null {
   return nullableStr(asRecord(value)?.id);
 }
 
 export function parseIntegrationsStatus(body: unknown): IntegrationsStatus {
   const data = integrationPayload(body);
-  if (!data || !("meta" in data || "ringcentral" in data || "zoho" in data || "outlook" in data)) {
+  if (
+    !data ||
+    !("meta" in data || "ringcentral" in data || "zoho" in data || "outlook" in data || "microsoftCalendar" in data)
+  ) {
     throw new Error("Integration status could not be read.");
   }
   return {
@@ -1600,7 +1619,27 @@ export function parseIntegrationsStatus(body: unknown): IntegrationsStatus {
     ringcentral: parseVendorStatus(data.ringcentral),
     zoho: parseVendorStatus(data.zoho),
     outlook: parseVendorStatus(data.outlook),
+    microsoftCalendar: parseMicrosoftCalendarStatus(data.microsoftCalendar),
   };
+}
+
+export function parseMicrosoftCalendarConnect(body: unknown): MicrosoftCalendarConnectResult {
+  const data = integrationPayload(body);
+  if (!data || !("url" in data || "reason" in data)) {
+    throw new Error("The Microsoft Calendar link could not be read.");
+  }
+  return {
+    url: nullableStr(data.url),
+    reason: nullableStr(data.reason),
+  };
+}
+
+export function parseMicrosoftCalendarDisconnect(body: unknown): { connected: boolean } {
+  const data = integrationPayload(body);
+  if (!data || typeof data.connected !== "boolean") {
+    throw new Error("The Microsoft Calendar response could not be read.");
+  }
+  return { connected: data.connected };
 }
 
 export function parseStartLeadCall(body: unknown): StartLeadCallResult {

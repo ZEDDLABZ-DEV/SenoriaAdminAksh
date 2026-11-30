@@ -22,6 +22,7 @@ const adminLinks = [
   { href: "/account-deletion-requests", label: "Account deletions" },
   { href: "/reports", label: "Reports" },
   { href: "/settings", label: "Settings" },
+  { href: "/settings/calendar", label: "Microsoft Calendar" },
 ];
 
 const workspaceLinks = [
@@ -29,6 +30,7 @@ const workspaceLinks = [
   { href: "/leads", label: "Leads" },
   { href: "/calls", label: "Calls" },
   { href: "/calendar", label: "Calendar" },
+  { href: "/settings/calendar", label: "Microsoft Calendar" },
 ];
 
 const salesLinks = [...workspaceLinks, { href: "/profile", label: "Profile" }];
@@ -59,7 +61,9 @@ export function Shell({ children }: { children: ReactNode }) {
             const active =
               link.href === "/today" && !sales && !workspace
                 ? isSalesWorkspacePath(pathname)
-                : pathname === link.href || pathname.startsWith(`${link.href}/`);
+                : link.href === "/settings"
+                  ? pathname === "/settings"
+                  : pathname === link.href || pathname.startsWith(`${link.href}/`);
             return (
               <Link
                 key={link.href}

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback } from "react";
 import { TypeCatalog } from "@/components/settings/type-catalog";
 import { PageHeader } from "@/components/ui";
@@ -29,6 +30,11 @@ export default function SettingsPage() {
         eyebrow="Admin"
         title="Settings"
         description="These names fill the dropdowns when scheduling a visit, scheduling a doctor's appointment, and adding a caregiver."
+        action={
+          <Link href="/settings/calendar" className="text-sm font-semibold text-pine hover:underline">
+            Microsoft Calendar
+          </Link>
+        }
       />
       <div className="space-y-5">
         <TypeCatalog

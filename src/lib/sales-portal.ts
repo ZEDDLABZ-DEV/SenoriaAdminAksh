@@ -13,8 +13,16 @@ export function isSalesWorkspacePath(pathname: string): boolean {
   return [...SALES_WORKSPACE_PATHS, ...ADMIN_WORKSPACE_PATHS].some((path) => matchesPath(pathname, path));
 }
 
+export function isCalendarConnectionPath(pathname: string): boolean {
+  return pathname === "/settings/calendar";
+}
+
 export function isSalesAllowedPath(pathname: string): boolean {
-  return pathname === "/profile" || SALES_WORKSPACE_PATHS.some((path) => matchesPath(pathname, path));
+  return (
+    pathname === "/profile" ||
+    isCalendarConnectionPath(pathname) ||
+    SALES_WORKSPACE_PATHS.some((path) => matchesPath(pathname, path))
+  );
 }
 
 export const QUEUE_FILTERS: Array<{ id: QueueFilter; label: string }> = [

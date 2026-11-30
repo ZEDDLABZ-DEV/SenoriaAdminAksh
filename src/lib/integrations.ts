@@ -1,12 +1,26 @@
-import type { IntegrationsStatus, IntegrationVendorStatus, OutlookSyncResult, StartLeadCallResult } from "@/lib/api/types";
+import type {
+  IntegrationsStatus,
+  IntegrationVendorStatus,
+  MicrosoftCalendarStatus,
+  OutlookSyncResult,
+  StartLeadCallResult,
+} from "@/lib/api/types";
 
 const OFF: IntegrationVendorStatus = { enabled: false, configured: false };
+
+const MICROSOFT_CALENDAR_OFF: MicrosoftCalendarStatus = {
+  enabled: false,
+  configured: false,
+  connected: false,
+  accountEmail: null,
+};
 
 export const DISABLED_INTEGRATIONS: IntegrationsStatus = {
   meta: OFF,
   ringcentral: OFF,
   zoho: OFF,
   outlook: OFF,
+  microsoftCalendar: MICROSOFT_CALENDAR_OFF,
 };
 
 const PHONE_REASONS: Record<string, string> = {

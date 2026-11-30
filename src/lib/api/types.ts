@@ -1081,11 +1081,24 @@ export interface IntegrationVendorStatus {
   configured: boolean;
 }
 
+export interface MicrosoftCalendarStatus {
+  enabled: boolean;
+  configured: boolean;
+  connected: boolean;
+  accountEmail: string | null;
+}
+
 export interface IntegrationsStatus {
   meta: IntegrationVendorStatus;
   ringcentral: IntegrationVendorStatus;
   zoho: IntegrationVendorStatus;
   outlook: IntegrationVendorStatus;
+  microsoftCalendar: MicrosoftCalendarStatus;
+}
+
+export interface MicrosoftCalendarConnectResult {
+  url: string | null;
+  reason: string | null;
 }
 
 export interface StartLeadCallResult {

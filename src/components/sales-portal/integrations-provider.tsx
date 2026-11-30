@@ -8,11 +8,12 @@ import { getIntegrationsStatus } from "@/lib/api/resources";
 import { hasSession } from "@/lib/api/session";
 import type { IntegrationsStatus } from "@/lib/api/types";
 import { DISABLED_INTEGRATIONS } from "@/lib/integrations";
-import { isSalesWorkspacePath } from "@/lib/sales-portal";
+import { isCalendarConnectionPath, isSalesWorkspacePath } from "@/lib/sales-portal";
 
 interface IntegrationsContextValue {
   status: IntegrationsStatus;
   loading: boolean;
+  settled: boolean;
   error: string;
   reload: () => void;
 }
@@ -45,10 +46,11 @@ function readIntegrations(userId: string): Promise<{ status: IntegrationsStatus;
 export function IntegrationsProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { ready, user } = useAuth();
-  const active = ready && hasSession() && isSalesWorkspacePath(pathname);
+  const active = ready && hasSession() && (isSalesWorkspacePath(pathname) || isCalendarConnectionPath(pathname));
   const userId = user?.id ?? "";
   const [status, setStatus] = useState<IntegrationsStatus>(DISABLED_INTEGRATIONS);
   const [loading, setLoading] = useState(false);
+  const [settled, setSettled] = useState(false);
   const [error, setError] = useState("");
   const loadedFor = useRef("");
   const requestId = useRef(0);
@@ -66,12 +68,19 @@ export function IntegrationsProvider({ children }: { children: ReactNode }) {
         setError(next.error);
       })
       .finally(() => {
-        if (requestId.current === id) setLoading(false);
+        if (requestId.current !== id) return;
+        setLoading(false);
+        setSettled(true);
       });
   }, []);
 
   useEffect(() => {
-    if (!active || !userId || loadedFor.current === userId) return;
+    if (!active || !userId) return;
+    if (loadedFor.current === userId) {
+      setSettled(true);
+      return;
+    }
+    setSettled(false);
     load(userId);
   }, [active, userId, load]);
 
@@ -85,7 +94,7 @@ export function IntegrationsProvider({ children }: { children: ReactNode }) {
   }, [load, userId]);
 
   return (
-    <IntegrationsContext.Provider value={{ status, loading, error, reload }}>{children}</IntegrationsContext.Provider>
+    <IntegrationsContext.Provider value={{ status, loading, settled, error, reload }}>{children}</IntegrationsContext.Provider>
   );
 }
 
@@ -94,6 +103,7 @@ export function useIntegrations(): IntegrationsContextValue {
     useContext(IntegrationsContext) ?? {
       status: DISABLED_INTEGRATIONS,
       loading: false,
+      settled: false,
       error: "",
       reload: () => {},
     }

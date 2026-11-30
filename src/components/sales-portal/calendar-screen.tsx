@@ -391,7 +391,14 @@ export function CalendarScreen() {
           eyebrow="Sales portal"
           title="Calendar"
           description="Calls and home visits. Click the month to choose a different one."
-          action={<Button onClick={openCreate}>New meeting</Button>}
+          action={
+            <div className="flex flex-wrap items-center gap-3">
+              <Link href="/settings/calendar" className="text-sm font-semibold text-pine hover:underline">
+                Microsoft Calendar
+              </Link>
+              <Button onClick={openCreate}>New meeting</Button>
+            </div>
+          }
         />
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-3xl text-ink">
