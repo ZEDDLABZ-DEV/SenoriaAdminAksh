@@ -253,7 +253,7 @@ Use this for the Leads banner (“Next lead goes to Bea Beta”). `nextOwnerId` 
 
 ## Calls
 
-The Calls screen logs a finished call. It does not dial. Start-call lives on Today and stays off until RingCentral is enabled (Phase 5). `recordingAvailable` stays `false` until a later sync stores a URL, and only when `result` is `Connected`.
+Calls are placed in the RingCentral app. The backend stores the finished call, and this screen reads it. The log form records a call in Senoria and does not dial. The portal does not call `POST /leads/:id/calls/start`. When `recordingAvailable` is true and `result` is `Connected`, the screen says a recording exists. It does not play `recordingUrl`. The file stays on RingCentral.
 
 ### `GET /calls`
 
@@ -286,7 +286,7 @@ Paginated like leads (`body.data.data`, `body.data.meta`). Newest `when` first.
 
 ### `GET /calls/:id`
 
-Same visibility as the list. `data` adds `startedAt` (same instant as `when`), `endedAt` (`null` if still open), and `recordingUrl` (`null` today).
+Same visibility as the list. An admin sees every call. A sales user sees calls for leads they own, plus unmatched calls where `leadId` is null. Another salesperson’s lead call is omitted and returns `403` on detail. `data` adds `startedAt` (same instant as `when`), `endedAt` (`null` if still open), and `recordingUrl`. The screen does not put `recordingUrl` in an audio element.
 
 ### `POST /calls`
 
@@ -476,15 +476,7 @@ Loaded once after sign-in on Today, Leads, Calls, Calendar, and Salespeople. A f
 
 ### `POST /leads/:id/calls/start`
 
-Today only, and only when `ringcentral.enabled`. `200` either way:
-
-```json
-{ "started": false, "reason": "ringcentral_not_configured" }
-```
-
-When RingCentral is on, `started` may be `true` and the body may include a call id or session id (`callId` / `sessionId`, or `call.id` / `session.id`). The screen says “Call started.” It does not say the person answered. `started: false` shows a short reason (“Phone is not connected yet.” for `ringcentral_not_configured`) and never looks like a connected call.
-
-When RingCentral is off, Today keeps notes and does not dial. A muted line says “Phone not connected.” Logging a finished call on Calls is unchanged.
+The portal does not call this. There is no Call button, no “Your phone is ringing” message, and no `ringcentral_not_configured` Call-button rule. There is no RingCentral login, connect, or disconnect screen. Calls are placed in the RingCentral app. Today keeps the lead phone number, notes, and follow-up. Logging a finished call stays on Calls through `POST /calls`.
 
 ### `POST /sales/meetings/:id/outlook`
 

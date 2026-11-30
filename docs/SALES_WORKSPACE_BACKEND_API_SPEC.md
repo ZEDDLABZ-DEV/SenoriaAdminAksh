@@ -480,7 +480,7 @@ Also support week summary either as:
 3. Update lead `lastTouchAt`.
 4. `recordingAvailable` false unless later sync sets URL.
 
-Click-to-call bridge (`POST /leads/:id/calls/start`) is **optional** and belongs with RingCentral (Phase 5). For Phase 2, manual `POST /calls` is enough for the Calls screen + logging after a preview dialer.
+The admin and sales portal does not call `POST /leads/:id/calls/start`. Calls are placed in the RingCentral app. The backend stores the finished call. Manual `POST /calls` only records a call in Senoria and does not dial. `recordingUrl` stays on the detail payload and is not played in the portal.
 
 ---
 

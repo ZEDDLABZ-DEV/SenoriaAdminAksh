@@ -1101,13 +1101,6 @@ export interface MicrosoftCalendarConnectResult {
   reason: string | null;
 }
 
-export interface StartLeadCallResult {
-  started: boolean;
-  reason: string | null;
-  callId: string | null;
-  sessionId: string | null;
-}
-
 export interface OutlookSyncResult {
   synced: boolean;
   reason: string | null;

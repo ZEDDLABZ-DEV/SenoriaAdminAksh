@@ -76,7 +76,6 @@ import type {
   MicrosoftCalendarConnectResult,
   MicrosoftCalendarStatus,
   OutlookSyncResult,
-  StartLeadCallResult,
   TimelineKind,
   VisitReport,
   VisitReportAdjustment,
@@ -1602,10 +1601,6 @@ function parseMicrosoftCalendarStatus(value: unknown): MicrosoftCalendarStatus {
   };
 }
 
-function nestedId(value: unknown): string | null {
-  return nullableStr(asRecord(value)?.id);
-}
-
 export function parseIntegrationsStatus(body: unknown): IntegrationsStatus {
   const data = integrationPayload(body);
   if (
@@ -1640,19 +1635,6 @@ export function parseMicrosoftCalendarDisconnect(body: unknown): { connected: bo
     throw new Error("The Microsoft Calendar response could not be read.");
   }
   return { connected: data.connected };
-}
-
-export function parseStartLeadCall(body: unknown): StartLeadCallResult {
-  const data = integrationPayload(body);
-  if (!data || typeof data.started !== "boolean") {
-    throw new Error("The call response could not be read.");
-  }
-  return {
-    started: data.started,
-    reason: nullableStr(data.reason),
-    callId: nullableStr(data.callId) ?? nullableStr(data.call) ?? nestedId(data.call) ?? (data.started ? nullableStr(data.id) : null),
-    sessionId: nullableStr(data.sessionId) ?? nullableStr(data.session) ?? nestedId(data.session),
-  };
 }
 
 export function parseOutlookSync(body: unknown): OutlookSyncResult {

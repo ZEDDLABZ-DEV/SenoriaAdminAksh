@@ -32,7 +32,6 @@ import {
   parseMicrosoftCalendarConnect,
   parseMicrosoftCalendarDisconnect,
   parseOutlookSync,
-  parseStartLeadCall,
   parseSales,
   parseSalesDashboard,
   parseSalesMeetingEnvelope,
@@ -92,7 +91,6 @@ import type {
   MicrosoftCalendarConnectResult,
   LogCallInput,
   OutlookSyncResult,
-  StartLeadCallResult,
   MeetingListQuery,
   NamedCatalogItem,
   PageMeta,
@@ -1034,15 +1032,6 @@ export async function disconnectMicrosoftCalendar(): Promise<{ connected: boolea
     query: { timeZoneOffset: salesOffset() },
   });
   return parseMicrosoftCalendarDisconnect(body);
-}
-
-export async function startLeadCall(leadId: string): Promise<StartLeadCallResult> {
-  const body = await apiRequest(`/leads/${encodeURIComponent(leadId)}/calls/start`, {
-    method: "POST",
-    headers: salesHeaders(),
-    query: { timeZoneOffset: salesOffset() },
-  });
-  return parseStartLeadCall(body);
 }
 
 export async function pushMeetingToOutlook(meetingId: string): Promise<OutlookSyncResult> {

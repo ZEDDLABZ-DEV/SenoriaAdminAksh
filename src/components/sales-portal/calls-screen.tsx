@@ -198,10 +198,11 @@ export function CallsScreen() {
       <PageHeader
         eyebrow="Sales portal"
         title="Calls"
-        description={`Calls from ${range.from} to ${range.to}. Log a finished call here. Nothing is dialed from this screen.`}
+        description={`Calls from ${range.from} to ${range.to}. Place the call in the RingCentral app. Finished calls are stored here. Logging a call records it in Senoria and does not dial.`}
       />
       <section className="mb-4 rounded-2xl border border-line bg-card p-5 shadow-sm shadow-ink/5">
         <h2 className="font-display text-2xl">Log a call</h2>
+        <p className="mt-1 text-sm text-muted">Records the call in Senoria. It does not dial.</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <Field label="Phone" error={formFields.phone}>
             <TextInput value={phone} onChange={(event) => setPhone(event.target.value)} />
@@ -341,7 +342,7 @@ export function CallsScreen() {
                     <Badge tone={resultTone(call.result)}>{call.result}</Badge>
                   </td>
                   <td className="px-4 py-3 text-muted">
-                    {call.recordingAvailable && call.result === "Connected" ? "Available" : "—"}
+                    {call.recordingAvailable && call.result === "Connected" ? "On RingCentral" : "—"}
                   </td>
                 </tr>
               ))}
@@ -409,7 +410,9 @@ export function CallsScreen() {
               <div>
                 <dt className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">Recording</dt>
                 <dd className="mt-1 text-sm">
-                  {detail.recordingAvailable && detail.result === "Connected" ? "A recording is available." : "—"}
+                  {detail.recordingAvailable && detail.result === "Connected"
+                    ? "A recording exists on RingCentral."
+                    : "—"}
                 </dd>
               </div>
             </dl>
