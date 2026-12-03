@@ -51,7 +51,8 @@ import {
   sameVisitRow,
   buildVisitTimeCorrection,
   timeAdjustmentLines,
-  validateAdjustedHours,
+  adjustedHoursFromParts,
+  adjustedHoursParts,
   validateCorrectionReason,
   visitTimeDraft,
   visitDayStatusLabel,
@@ -125,11 +126,6 @@ function scheduledWindow(row: VisitReportRow): string {
   return `${formatClock(row.scheduledStartTime)} – ${formatClock(row.scheduledEndTime)}`;
 }
 
-function hoursFieldValue(value: number | null): string {
-  if (value == null || Number.isNaN(value)) return "";
-  return value.toFixed(2);
-}
-
 function HourCorrectionForm({
   dailyVisitId,
   initialHours,
@@ -143,7 +139,9 @@ function HourCorrectionForm({
   onCorrected: (row: VisitReportRow, message: string) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [hours, setHours] = useState(() => hoursFieldValue(initialHours));
+  const initialParts = adjustedHoursParts(initialHours);
+  const [hours, setHours] = useState(initialParts.hours);
+  const [minutes, setMinutes] = useState(initialParts.minutes);
   const [reason, setReason] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -151,10 +149,9 @@ function HourCorrectionForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const hoursResult = validateAdjustedHours(hours);
+    const hoursResult = adjustedHoursFromParts(hours, minutes);
     const reasonResult = validateCorrectionReason(reason);
-    const nextFields: Record<string, string> = {};
-    if ("error" in hoursResult) nextFields.adjustedHours = hoursResult.error;
+    const nextFields: Record<string, string> = { ...("fields" in hoursResult ? hoursResult.fields : {}) };
     if ("error" in reasonResult) nextFields.reason = reasonResult.error;
     setFields(nextFields);
     setError("");
@@ -183,26 +180,35 @@ function HourCorrectionForm({
         <p className="mt-1 text-sm text-muted">Check-in and completion time stay as the caregiver recorded them.</p>
       </div>
       {error ? <Alert>{error}</Alert> : null}
-      <div className="grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
-        <Field label="Hours used" error={fields.adjustedHours} hint="0 to 24, up to 2 decimal places">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Hours" error={fields.hours || fields.adjustedHours} hint="0 to 24">
           <TextInput
-            inputMode="decimal"
+            inputMode="numeric"
             value={hours}
-            placeholder="6.50"
+            placeholder="1"
             onChange={(event) => setHours(event.target.value)}
             disabled={pending || locked}
           />
         </Field>
-        <Field label="Reason" error={fields.reason} hint={`${reason.trim().length}/500`}>
-          <TextArea
-            value={reason}
-            maxLength={500}
-            onChange={(event) => setReason(event.target.value)}
+        <Field label="Minutes" error={fields.minutes} hint="0 to 59">
+          <TextInput
+            inputMode="numeric"
+            value={minutes}
+            placeholder="44"
+            onChange={(event) => setMinutes(event.target.value)}
             disabled={pending || locked}
-            className="min-h-20"
           />
         </Field>
       </div>
+      <Field label="Reason" error={fields.reason} hint={`${reason.trim().length}/500`}>
+        <TextArea
+          value={reason}
+          maxLength={500}
+          onChange={(event) => setReason(event.target.value)}
+          disabled={pending || locked}
+          className="min-h-20"
+        />
+      </Field>
       <div className="flex gap-2">
         <Button type="submit" disabled={pending || locked}>
           {pending ? "Saving…" : "Save"}

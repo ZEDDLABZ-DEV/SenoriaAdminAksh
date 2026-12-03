@@ -235,17 +235,40 @@ export function personLabel(person: { firstName: string; lastName: string } | nu
   return fullName(person.firstName, person.lastName, fallback);
 }
 
-export function validateAdjustedHours(value: string): { hours: number } | { error: string } {
-  const trimmed = value.trim();
-  if (!trimmed) return { error: "Enter the corrected hours." };
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
-    return { error: "Enter a number from 0 to 24 with at most 2 decimal places." };
+export function adjustedHoursParts(value: number | null): { hours: string; minutes: string } {
+  if (value == null || !Number.isFinite(value)) return { hours: "", minutes: "" };
+  const totalMinutes = Math.max(0, Math.round(value * 60));
+  return {
+    hours: String(Math.floor(totalMinutes / 60)),
+    minutes: String(totalMinutes % 60),
+  };
+}
+
+/** Hours and minutes become the same 0–24 number the hours endpoint already accepts. A blank field counts as 0. */
+export function adjustedHoursFromParts(
+  hoursText: string,
+  minutesText: string,
+): { hours: number } | { fields: { hours?: string; minutes?: string } } {
+  const hoursTrim = hoursText.trim();
+  const minutesTrim = minutesText.trim();
+  if (!hoursTrim && !minutesTrim) return { fields: { hours: "Enter hours and minutes." } };
+
+  const fields: { hours?: string; minutes?: string } = {};
+  if (hoursTrim && !/^\d+$/.test(hoursTrim)) fields.hours = "Enter whole hours from 0 to 24.";
+  if (minutesTrim && !/^\d+$/.test(minutesTrim)) fields.minutes = "Enter minutes from 0 to 59.";
+  const hours = hoursTrim && !fields.hours ? Number(hoursTrim) : 0;
+  const minutes = minutesTrim && !fields.minutes ? Number(minutesTrim) : 0;
+  if (!fields.hours && (hours < 0 || hours > 24)) fields.hours = "Enter whole hours from 0 to 24.";
+  if (!fields.minutes && minutesTrim && (minutes < 0 || minutes > 59)) {
+    fields.minutes = "Enter minutes from 0 to 59.";
   }
-  const hours = Number(trimmed);
-  if (!Number.isFinite(hours) || hours < 0 || hours > 24) {
-    return { error: "Enter a number from 0 to 24 with at most 2 decimal places." };
+  if (!fields.hours && !fields.minutes && hours === 24 && minutes > 0) {
+    fields.minutes = "Minutes must be 0 when hours are 24.";
   }
-  return { hours };
+  if (fields.hours || fields.minutes) return { fields };
+  const adjusted = Math.round(((hours * 60 + minutes) * 100) / 60) / 100;
+  if (adjusted > 24) return { fields: { hours: "Enter a duration of 24 hours or less." } };
+  return { hours: adjusted };
 }
 
 export function validateCorrectionReason(value: string): { reason: string } | { error: string } {
