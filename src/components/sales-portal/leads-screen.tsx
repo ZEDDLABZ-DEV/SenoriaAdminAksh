@@ -16,7 +16,7 @@ import {
 import { isSalesRole } from "@/lib/api/session";
 import type { LeadAssignmentState, LeadListItem, LeadStage, PageMeta, SalespersonListItem } from "@/lib/api/types";
 import { formatLocalDateTime } from "@/lib/format";
-import { LEAD_STAGES } from "@/lib/sales-portal";
+import { LEAD_STAGES, leadSourceLabel } from "@/lib/sales-portal";
 import { stageTone } from "@/components/sales-portal/stage";
 
 type StageFilter = "All" | LeadStage;
@@ -196,7 +196,7 @@ export function LeadsScreen() {
                         {personName(lead)}
                       </Link>
                     </td>
-                    <td className="px-4 py-3">{lead.source}</td>
+                    <td className="px-4 py-3">{leadSourceLabel(lead.source)}</td>
                     <td className="px-4 py-3">
                       <Badge tone={stageTone(lead.stage)}>{lead.stage}</Badge>
                     </td>

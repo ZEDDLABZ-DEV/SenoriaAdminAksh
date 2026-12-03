@@ -34,7 +34,7 @@ import type {
 } from "@/lib/api/types";
 import { formatLocalDateTime, formatLocalTime, initials } from "@/lib/format";
 import { outlookOutcome } from "@/lib/integrations";
-import { LEAD_STAGES, QUEUE_FILTERS, toYmd, type QueueFilter } from "@/lib/sales-portal";
+import { LEAD_STAGES, QUEUE_FILTERS, leadSourceLabel, toYmd, type QueueFilter } from "@/lib/sales-portal";
 
 const OUTCOMES: NoteOutcome[] = ["Connected", "No answer", "Voicemail", "Booked"];
 const EMPTY_SUMMARY: LeadQueueSummary = { new: 0, due: 0, overdue: 0, mine: 0 };
@@ -328,7 +328,7 @@ export function TodayScreen() {
                     </span>
                     <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
                       <Badge tone={stageTone(lead.stage)}>{lead.stage}</Badge>
-                      {lead.source}
+                      {leadSourceLabel(lead.source)}
                       {admin ? <span>{lead.ownerName || "Unassigned"}</span> : null}
                     </span>
                   </button>

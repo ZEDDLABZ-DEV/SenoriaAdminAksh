@@ -1262,7 +1262,13 @@ export function parseAccountDeletionRequestPage(body: unknown): {
 }
 
 const LEAD_STAGES = ["New", "Contacted", "Qualified", "Visit booked", "Won", "Lost"] as const;
-const LEAD_SOURCES = ["Facebook", "Instagram", "Phone", "Referral"] as const;
+const LEAD_SOURCES = ["Facebook", "Insta", "Phone", "Referral", "Zoho"] as const;
+
+function parseLeadSource(value: unknown): LeadSource | null {
+  const text = str(value);
+  if (text === "Instagram") return "Insta";
+  return oneOf<LeadSource>(text, LEAD_SOURCES);
+}
 const QUEUE_FILTERS = ["new", "due", "overdue", "mine"] as const;
 const CALL_DIRECTIONS = ["Outbound", "Inbound"] as const;
 const CALL_RESULTS = ["Connected", "No answer", "Voicemail", "Missed"] as const;
@@ -1297,7 +1303,7 @@ export function parseLeadListItem(value: unknown): LeadListItem | null {
   if (!record) return null;
   const id = str(record.id);
   const stage = oneOf<LeadStage>(record.stage, LEAD_STAGES);
-  const source = oneOf<LeadSource>(record.source, LEAD_SOURCES);
+  const source = parseLeadSource(record.source);
   if (!id || !stage || !source) return null;
   const queues = Array.isArray(record.queues)
     ? record.queues

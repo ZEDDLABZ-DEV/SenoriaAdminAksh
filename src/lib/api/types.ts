@@ -886,7 +886,7 @@ export interface AccountDeletionRequest {
 }
 
 export type LeadStage = "New" | "Contacted" | "Qualified" | "Visit booked" | "Won" | "Lost";
-export type LeadSource = "Facebook" | "Instagram" | "Phone" | "Referral";
+export type LeadSource = "Facebook" | "Insta" | "Phone" | "Referral" | "Zoho";
 export type QueueFilter = "new" | "due" | "overdue" | "mine";
 export type NoteOutcome = "Connected" | "No answer" | "Voicemail" | "Booked";
 export type CallDirection = "Outbound" | "Inbound";

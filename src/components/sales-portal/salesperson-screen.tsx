@@ -8,6 +8,7 @@ import { ApiError, describeApiError } from "@/lib/api/errors";
 import { getSalesperson } from "@/lib/api/resources";
 import type { LeadListItem, SalespersonDetail } from "@/lib/api/types";
 import { formatLocalDateTime } from "@/lib/format";
+import { leadSourceLabel } from "@/lib/sales-portal";
 
 function personName(person: { firstName: string; lastName: string }): string {
   return `${person.firstName} ${person.lastName}`.trim();
@@ -48,7 +49,7 @@ function LeadTable({
                 </Link>
                 <span className="mt-0.5 block text-xs text-muted">{lead.phone}</span>
               </td>
-              <td className="px-3 py-3">{lead.source}</td>
+              <td className="px-3 py-3">{leadSourceLabel(lead.source)}</td>
               <td className="px-3 py-3">
                 <Badge tone={stageTone(lead.stage)}>{lead.stage}</Badge>
               </td>

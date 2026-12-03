@@ -1,4 +1,4 @@
-import type { LeadStage, QueueFilter } from "@/lib/api/types";
+import type { LeadSource, LeadStage, QueueFilter } from "@/lib/api/types";
 
 export type { LeadStage, QueueFilter };
 
@@ -33,6 +33,11 @@ export const QUEUE_FILTERS: Array<{ id: QueueFilter; label: string }> = [
 ];
 
 export const LEAD_STAGES: LeadStage[] = ["New", "Contacted", "Qualified", "Visit booked", "Won", "Lost"];
+
+export function leadSourceLabel(source: LeadSource | string): string {
+  if (source === "Insta" || source === "Instagram") return "Instagram";
+  return source;
+}
 
 export function mondayOf(date: Date): Date {
   const next = new Date(date);
