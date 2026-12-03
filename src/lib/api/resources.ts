@@ -45,6 +45,7 @@ import {
   parseTimeOffList,
   parseVisitHoursCorrection,
   parseVisitReport,
+  parseVisitTimesCorrection,
   parseVisitSeriesCreateResult,
   parseVisitSeriesDetail,
   parseVisitSeriesEndResult,
@@ -119,7 +120,12 @@ import type {
 } from "@/lib/api/types";
 import { browserTimeZone, browserTimeZoneOffset } from "@/lib/format";
 import { SCHEDULE_HEADERS } from "@/lib/schedule";
-import { VISIT_REPORT_HEADERS, visitReportQuery, type VisitReportRequest } from "@/lib/visit-report";
+import {
+  VISIT_REPORT_HEADERS,
+  visitReportQuery,
+  type VisitReportRequest,
+  type VisitTimeCorrectionBody,
+} from "@/lib/visit-report";
 
 export const CLIENT_PAGE_SIZE = 50;
 export const LIST_PAGE_SIZE = 100;
@@ -811,6 +817,23 @@ export async function correctVisitHours(
     body: { adjustedHours, reason },
   });
   return parseVisitHoursCorrection(body);
+}
+
+export async function correctVisitTimes(
+  dailyVisitId: string,
+  input: VisitTimeCorrectionBody,
+): Promise<{ row: VisitReportRow; message: string }> {
+  const body: Record<string, string> = { reason: input.reason };
+  if (input.scheduledStartTime != null) body.scheduledStartTime = input.scheduledStartTime;
+  if (input.scheduledEndTime != null) body.scheduledEndTime = input.scheduledEndTime;
+  if (input.checkInAt != null) body.checkInAt = input.checkInAt;
+  if (input.completedAt != null) body.completedAt = input.completedAt;
+  const response = await apiRequest(`/admin/reports/visits/${encodeURIComponent(dailyVisitId)}/times`, {
+    method: "POST",
+    headers: { ...VISIT_REPORT_HEADERS },
+    body,
+  });
+  return parseVisitTimesCorrection(response);
 }
 
 /** Every matching visit day for the current filters, not only one page. Summary stays the window total. */

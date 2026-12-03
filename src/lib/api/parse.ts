@@ -87,6 +87,7 @@ import type {
   VisitReportPerson,
   VisitReportRow,
   VisitReportSummary,
+  VisitReportTimeAdjustment,
 } from "@/lib/api/types";
 
 function str(value: unknown, fallback = ""): string {
@@ -799,6 +800,23 @@ function parseReportAdjustment(value: Record<string, unknown>): VisitReportAdjus
   };
 }
 
+function parseReportTimeAdjustment(value: Record<string, unknown>): VisitReportTimeAdjustment {
+  return {
+    id: str(value.id),
+    reason: str(value.reason),
+    createdAt: nullableStr(value.createdAt),
+    admin: parseReportPerson(value.admin),
+    previousScheduledStartTime: nullableStr(value.previousScheduledStartTime),
+    previousScheduledEndTime: nullableStr(value.previousScheduledEndTime),
+    scheduledStartTime: nullableStr(value.scheduledStartTime),
+    scheduledEndTime: nullableStr(value.scheduledEndTime),
+    previousCheckInAt: nullableStr(value.previousCheckInAt),
+    previousCompletedAt: nullableStr(value.previousCompletedAt),
+    checkInAt: nullableStr(value.checkInAt),
+    completedAt: nullableStr(value.completedAt),
+  };
+}
+
 export function parseVisitReportRow(value: unknown): VisitReportRow {
   const record = asRecord(value) ?? {};
   const counts = asRecord(record.counts);
@@ -808,6 +826,7 @@ export function parseVisitReportRow(value: unknown): VisitReportRow {
     serviceDate: str(record.serviceDate),
     status: str(record.status),
     canAdjustHours: record.canAdjustHours === true,
+    canAdjustTimes: record.canAdjustTimes === true,
     caregiver: parseReportPerson(record.caregiver),
     client: parseReportPerson(record.client),
     carePlan: parseReportCarePlan(record.carePlan),
@@ -830,6 +849,7 @@ export function parseVisitReportRow(value: unknown): VisitReportRow {
     },
     items: listOf(record.items).map(parseReportItem),
     adjustments: listOf(record.adjustments).map(parseReportAdjustment),
+    timeAdjustments: listOf(record.timeAdjustments).map(parseReportTimeAdjustment),
     locationStreet: str(record.locationStreet),
     locationCity: str(record.locationCity),
     locationState: str(record.locationState),
@@ -879,14 +899,22 @@ export function parseVisitReport(body: unknown): VisitReport {
   };
 }
 
-export function parseVisitHoursCorrection(body: unknown): { row: VisitReportRow; message: string } {
+function parseVisitCorrection(body: unknown, fallback: string): { row: VisitReportRow; message: string } {
   const root = asRecord(body);
   const data = asRecord(root?.data);
   if (!data) throw new Error("The updated visit could not be read.");
   return {
     row: parseVisitReportRow(data),
-    message: str(root?.message) || "Hours corrected",
+    message: str(root?.message) || fallback,
   };
+}
+
+export function parseVisitHoursCorrection(body: unknown): { row: VisitReportRow; message: string } {
+  return parseVisitCorrection(body, "Hours corrected");
+}
+
+export function parseVisitTimesCorrection(body: unknown): { row: VisitReportRow; message: string } {
+  return parseVisitCorrection(body, "Times corrected");
 }
 
 // ---------------------------------------------------------------------------

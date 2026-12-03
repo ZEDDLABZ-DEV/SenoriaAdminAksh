@@ -15,7 +15,14 @@ import {
 } from "@/components/ui";
 import type { DownloadedFile } from "@/lib/api/client";
 import { fieldErrors } from "@/lib/api/errors";
-import { correctVisitHours, listAllCaregivers, listAllClients, listVisitReport, listVisitReportDocument } from "@/lib/api/resources";
+import {
+  correctVisitHours,
+  correctVisitTimes,
+  listAllCaregivers,
+  listAllClients,
+  listVisitReport,
+  listVisitReportDocument,
+} from "@/lib/api/resources";
 import type {
   CaregiverRecord,
   ClientRecord,
@@ -43,8 +50,11 @@ import {
   reportRequestError,
   reportToday,
   sameVisitRow,
+  buildVisitTimeCorrection,
+  timeAdjustmentLines,
   validateAdjustedHours,
   validateCorrectionReason,
+  visitTimeDraft,
   visitDayStatusLabel,
   visitDayStatusTone,
   visitRowKey,
@@ -206,6 +216,161 @@ function HourCorrectionForm({
   );
 }
 
+const TIME_FIELD_ERRORS = new Set(["scheduledStartTime", "scheduledEndTime", "checkInAt", "completedAt", "reason", "body"]);
+
+function correctionBanner(error: string, fields: Record<string, string>): string {
+  const extras = Object.entries(fields)
+    .filter(([key, value]) => value && !TIME_FIELD_ERRORS.has(key))
+    .map(([, value]) => value);
+  return [fields.body, ...extras, error].filter((value, index, all) => Boolean(value) && all.indexOf(value) === index).join(" ");
+}
+
+function TimeCorrectionForm({
+  dailyVisitId,
+  timeZone,
+  baseline,
+  locked,
+  onCorrected,
+  onCancel,
+}: {
+  dailyVisitId: string;
+  timeZone: string;
+  baseline: VisitReportRow;
+  locked: boolean;
+  onCorrected: (row: VisitReportRow, message: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(() => visitTimeDraft(baseline, timeZone));
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const banner = correctionBanner(error, fields);
+
+  function update(part: Partial<typeof draft>) {
+    setDraft((current) => ({ ...current, ...part }));
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const built = buildVisitTimeCorrection(baseline, draft, timeZone);
+    if ("fields" in built) {
+      setFields(built.fields);
+      setError("");
+      return;
+    }
+    setFields({});
+    setError("");
+    setPending(true);
+    try {
+      const result = await correctVisitTimes(dailyVisitId, built.body);
+      await onCorrected(result.row, result.message);
+    } catch (caught: unknown) {
+      const apiFields = fieldErrors(caught);
+      const message = reportRequestError(caught);
+      const fieldText = Object.values(apiFields).join(" ");
+      setFields(apiFields);
+      setError(fieldText && message === fieldText ? "" : message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={(event) => void submit(event)} className="grid gap-3 rounded-xl border border-line bg-card p-4">
+      <div>
+        <h4 className="font-medium">Update times</h4>
+        <p className="mt-1 text-sm text-muted">
+          Scheduled start and end are the clock times for this day. Check-in and completed time are shown in {timeZone}. This change applies only to this day.
+        </p>
+      </div>
+      {banner ? <Alert>{banner}</Alert> : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Scheduled start" error={fields.scheduledStartTime}>
+          <TextInput
+            type="time"
+            aria-label="Scheduled start"
+            value={draft.scheduledStartTime}
+            onChange={(event) => update({ scheduledStartTime: event.target.value })}
+            disabled={pending || locked}
+          />
+        </Field>
+        <Field label="Scheduled end" error={fields.scheduledEndTime} hint="Must be after the start">
+          <TextInput
+            type="time"
+            aria-label="Scheduled end"
+            value={draft.scheduledEndTime}
+            onChange={(event) => update({ scheduledEndTime: event.target.value })}
+            disabled={pending || locked}
+          />
+        </Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Check-in date">
+          <TextInput
+            type="date"
+            aria-label="Check-in date"
+            aria-invalid={Boolean(fields.checkInAt)}
+            value={draft.checkInDate}
+            onChange={(event) => update({ checkInDate: event.target.value })}
+            disabled={pending || locked}
+          />
+        </Field>
+        <Field label="Check-in time">
+          <TextInput
+            type="time"
+            aria-label="Check-in time"
+            aria-invalid={Boolean(fields.checkInAt)}
+            value={draft.checkInTime}
+            onChange={(event) => update({ checkInTime: event.target.value })}
+            disabled={pending || locked}
+          />
+        </Field>
+      </div>
+      {fields.checkInAt ? <p className="-mt-1 text-sm text-danger">{fields.checkInAt}</p> : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Completed date">
+          <TextInput
+            type="date"
+            aria-label="Completed date"
+            aria-invalid={Boolean(fields.completedAt)}
+            value={draft.completedDate}
+            onChange={(event) => update({ completedDate: event.target.value })}
+            disabled={pending || locked}
+          />
+        </Field>
+        <Field label="Completed time">
+          <TextInput
+            type="time"
+            aria-label="Completed time"
+            aria-invalid={Boolean(fields.completedAt)}
+            value={draft.completedTime}
+            onChange={(event) => update({ completedTime: event.target.value })}
+            disabled={pending || locked}
+          />
+        </Field>
+      </div>
+      {fields.completedAt ? <p className="-mt-1 text-sm text-danger">{fields.completedAt}</p> : null}
+      <Field label="Reason" error={fields.reason} hint={`${draft.reason.trim().length}/500`}>
+        <TextArea
+          value={draft.reason}
+          maxLength={500}
+          onChange={(event) => update({ reason: event.target.value })}
+          disabled={pending || locked}
+          className="min-h-20"
+        />
+      </Field>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={pending || locked}>
+          {pending ? "Saving…" : "Save"}
+        </Button>
+        <Button type="button" variant="secondary" disabled={pending} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function VisitDayCard({
   row,
   timeZone,
@@ -215,31 +380,53 @@ function VisitDayCard({
   row: VisitReportRow;
   timeZone: string;
   locked: boolean;
-  onCorrected: (row: VisitReportRow, message: string) => Promise<void>;
+  onCorrected: (row: VisitReportRow, message: string, source: "hours" | "times") => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
-  const [correcting, setCorrecting] = useState(false);
-  const formRef = useRef<HTMLDivElement>(null);
+  const [correctingHours, setCorrectingHours] = useState(false);
+  const [correctingTimes, setCorrectingTimes] = useState(false);
+  const hoursFormRef = useRef<HTMLDivElement>(null);
+  const timeFormRef = useRef<HTMLDivElement>(null);
   const location = formatVisitLocation(row);
-  const canCorrect = row.canAdjustHours && Boolean(row.dailyVisitId);
+  const canCorrectHours = row.canAdjustHours && Boolean(row.dailyVisitId);
+  const canCorrectTimes = row.canAdjustTimes && Boolean(row.dailyVisitId);
 
-  function openCorrection() {
-    if (!canCorrect || locked) return;
-    if (correcting) {
-      formRef.current?.querySelector("input")?.focus();
+  function openHoursCorrection() {
+    if (!canCorrectHours || locked) return;
+    if (correctingHours) {
+      hoursFormRef.current?.querySelector("input")?.focus();
       return;
     }
-    setCorrecting(true);
+    setCorrectingHours(true);
+  }
+
+  function openTimeCorrection() {
+    if (!canCorrectTimes || locked) return;
+    if (correctingTimes) {
+      timeFormRef.current?.querySelector<HTMLElement>("select, input")?.focus();
+      return;
+    }
+    setCorrectingTimes(true);
   }
 
   useEffect(() => {
-    if (!correcting) return;
-    formRef.current?.querySelector("input")?.focus();
-  }, [correcting]);
+    if (!correctingHours) return;
+    hoursFormRef.current?.querySelector("input")?.focus();
+  }, [correctingHours]);
 
-  async function handleRowCorrected(updated: VisitReportRow, message: string) {
-    setCorrecting(false);
-    await onCorrected(updated, message);
+  useEffect(() => {
+    if (!correctingTimes) return;
+    timeFormRef.current?.querySelector<HTMLElement>("select, input")?.focus();
+  }, [correctingTimes]);
+
+  async function handleHoursCorrected(updated: VisitReportRow, message: string) {
+    setCorrectingHours(false);
+    await onCorrected(updated, message, "hours");
+  }
+
+  async function handleTimesCorrected(updated: VisitReportRow, message: string) {
+    setCorrectingTimes(false);
+    await onCorrected(updated, message, "times");
   }
 
   return (
@@ -259,7 +446,19 @@ function VisitDayCard({
         <div>
           <dt className="text-xs font-semibold tracking-wide text-muted uppercase">Scheduled</dt>
           <dd className="mt-1 text-sm">
-            {scheduledWindow(row)}
+            {canCorrectTimes ? (
+              <button
+                type="button"
+                className="font-semibold text-pine underline decoration-pine/40 underline-offset-2 hover:decoration-pine disabled:opacity-50"
+                aria-label={`Correct scheduled time, currently ${scheduledWindow(row)}`}
+                disabled={locked}
+                onClick={openTimeCorrection}
+              >
+                {scheduledWindow(row)}
+              </button>
+            ) : (
+              scheduledWindow(row)
+            )}
             {row.scheduledHours != null ? (
               <span className="block text-xs text-muted">{formatHours(row.scheduledHours)} scheduled hours</span>
             ) : null}
@@ -267,11 +466,39 @@ function VisitDayCard({
         </div>
         <div>
           <dt className="text-xs font-semibold tracking-wide text-muted uppercase">Check-in</dt>
-          <dd className="mt-1 text-sm">{formatReportTimestamp(row.checkInAt, timeZone)}</dd>
+          <dd className="mt-1 text-sm">
+            {canCorrectTimes ? (
+              <button
+                type="button"
+                className="font-semibold text-pine underline decoration-pine/40 underline-offset-2 hover:decoration-pine disabled:opacity-50"
+                aria-label={`Correct check-in, currently ${formatReportTimestamp(row.checkInAt, timeZone)}`}
+                disabled={locked}
+                onClick={openTimeCorrection}
+              >
+                {formatReportTimestamp(row.checkInAt, timeZone)}
+              </button>
+            ) : (
+              formatReportTimestamp(row.checkInAt, timeZone)
+            )}
+          </dd>
         </div>
         <div>
           <dt className="text-xs font-semibold tracking-wide text-muted uppercase">Completed</dt>
-          <dd className="mt-1 text-sm">{formatReportTimestamp(row.completedAt, timeZone)}</dd>
+          <dd className="mt-1 text-sm">
+            {canCorrectTimes ? (
+              <button
+                type="button"
+                className="font-semibold text-pine underline decoration-pine/40 underline-offset-2 hover:decoration-pine disabled:opacity-50"
+                aria-label={`Correct completed time, currently ${formatReportTimestamp(row.completedAt, timeZone)}`}
+                disabled={locked}
+                onClick={openTimeCorrection}
+              >
+                {formatReportTimestamp(row.completedAt, timeZone)}
+              </button>
+            ) : (
+              formatReportTimestamp(row.completedAt, timeZone)
+            )}
+          </dd>
         </div>
         <div>
           <dt className="text-xs font-semibold tracking-wide text-muted uppercase">Arrival</dt>
@@ -280,13 +507,13 @@ function VisitDayCard({
         <div>
           <dt className="text-xs font-semibold tracking-wide text-muted uppercase">Hours used</dt>
           <dd className="mt-1 text-sm">
-            {canCorrect ? (
+            {canCorrectHours ? (
               <button
                 type="button"
                 className="font-semibold text-pine underline decoration-pine/40 underline-offset-2 hover:decoration-pine disabled:opacity-50"
                 aria-label={`Correct hours used, currently ${formatHours(row.hoursUsed)}`}
                 disabled={locked}
-                onClick={openCorrection}
+                onClick={openHoursCorrection}
               >
                 {formatHours(row.hoursUsed)}
               </button>
@@ -307,15 +534,28 @@ function VisitDayCard({
           {open ? "Hide details" : "Show details"}
         </Button>
       </div>
-      {correcting && row.dailyVisitId ? (
-        <div ref={formRef} className="border-t border-line bg-paper px-4 py-4">
+      {correctingTimes && row.dailyVisitId ? (
+        <div ref={timeFormRef} className="border-t border-line bg-paper px-4 py-4">
+          <TimeCorrectionForm
+            key={`${row.dailyVisitId}-${row.scheduledStartTime}-${row.scheduledEndTime}-${row.checkInAt ?? ""}-${row.completedAt ?? ""}`}
+            dailyVisitId={row.dailyVisitId}
+            timeZone={timeZone}
+            baseline={row}
+            locked={locked}
+            onCorrected={handleTimesCorrected}
+            onCancel={() => setCorrectingTimes(false)}
+          />
+        </div>
+      ) : null}
+      {correctingHours && row.dailyVisitId ? (
+        <div ref={hoursFormRef} className="border-t border-line bg-paper px-4 py-4">
           <HourCorrectionForm
             key={`${row.dailyVisitId}-${row.hoursUsed ?? "none"}`}
             dailyVisitId={row.dailyVisitId}
             initialHours={row.hoursUsed}
             locked={locked}
-            onCorrected={handleRowCorrected}
-            onCancel={() => setCorrecting(false)}
+            onCorrected={handleHoursCorrected}
+            onCancel={() => setCorrectingHours(false)}
           />
         </div>
       ) : null}
@@ -390,6 +630,36 @@ function VisitDayCard({
                     </p>
                   </li>
                 ))}
+              </ul>
+            ) : null}
+          </div>
+
+          <div>
+            <h3 className="font-medium">Time corrections</h3>
+            <p className="mt-1 text-sm text-muted">Newest first. Older corrections stay in this list.</p>
+            {row.timeAdjustments.length === 0 ? <p className="mt-2 text-sm text-muted">No time corrections yet.</p> : null}
+            {row.timeAdjustments.length > 0 ? (
+              <ul className="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-card">
+                {row.timeAdjustments.map((adjustment) => {
+                  const lines = timeAdjustmentLines(adjustment, timeZone);
+                  return (
+                    <li key={adjustment.id || `${adjustment.createdAt}-time`} className="px-3 py-3 text-sm">
+                      {lines.length > 0 ? (
+                        lines.map((line) => (
+                          <p key={line} className="font-medium">
+                            {line}
+                          </p>
+                        ))
+                      ) : (
+                        <p className="font-medium">Time correction</p>
+                      )}
+                      <p className="mt-1 whitespace-pre-wrap">{adjustment.reason || "—"}</p>
+                      <p className="mt-1 text-muted">
+                        {formatReportTimestamp(adjustment.createdAt, timeZone)} · {personLabel(adjustment.admin, "Admin")}
+                      </p>
+                    </li>
+                  );
+                })}
               </ul>
             ) : null}
           </div>
@@ -487,7 +757,7 @@ export function VisitReportScreen() {
     };
   }, [period, date, from, to, caregiverId, clientId, status, page, filterMessage, reloadKey]);
 
-  async function handleCorrected(row: VisitReportRow, message: string) {
+  async function handleCorrected(row: VisitReportRow, message: string, source: "hours" | "times") {
     const generationAtCall = generation.current;
     const request: VisitReportRequest = {
       period,
@@ -514,7 +784,11 @@ export function VisitReportScreen() {
       if (generation.current !== generationAtCall) return;
       setReport({
         ...next,
-        rows: next.rows.map((item) => (sameVisitRow(item, row) ? { ...item, hoursUsed: row.hoursUsed } : item)),
+        rows: next.rows.map((item) => {
+          if (!sameVisitRow(item, row)) return item;
+          if (source === "times") return row;
+          return { ...item, hoursUsed: row.hoursUsed };
+        }),
       });
     } catch (caught: unknown) {
       if (generation.current !== generationAtCall) return;

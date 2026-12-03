@@ -1,6 +1,11 @@
 import { ApiError, errorMessage } from "@/lib/api/errors";
-import type { VisitReportPeriod, VisitReportRow, VisitReportStatusFilter } from "@/lib/api/types";
-import { formatWeekdayDate, fullName, humanizeCode, todayInputValue } from "@/lib/format";
+import type {
+  VisitReportPeriod,
+  VisitReportRow,
+  VisitReportStatusFilter,
+  VisitReportTimeAdjustment,
+} from "@/lib/api/types";
+import { formatClock, formatWeekdayDate, fullName, humanizeCode, minutesFromHhmm, todayInputValue, toHhmm } from "@/lib/format";
 
 export const VISIT_REPORT_TIME_ZONE = "America/Vancouver";
 export const VISIT_REPORT_PAGE_SIZE = 20;
@@ -253,6 +258,248 @@ export function validateCorrectionReason(value: string): { reason: string } | { 
   if (!reason) return { error: "Enter a reason." };
   if (reason.length > 500) return { error: "Reason must be 500 characters or fewer." };
   return { reason };
+}
+
+const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface VisitTimeBaseline {
+  scheduledStartTime: string;
+  scheduledEndTime: string;
+  checkInAt: string | null;
+  completedAt: string | null;
+}
+
+export interface VisitTimeDraft {
+  scheduledStartTime: string;
+  scheduledEndTime: string;
+  checkInDate: string;
+  checkInTime: string;
+  completedDate: string;
+  completedTime: string;
+  reason: string;
+}
+
+export interface VisitTimeCorrectionBody {
+  reason: string;
+  scheduledStartTime?: string;
+  scheduledEndTime?: string;
+  checkInAt?: string;
+  completedAt?: string;
+}
+
+interface ZonedClock {
+  date: string;
+  time: string;
+  second: string;
+}
+
+function reportZone(timeZone: string): string {
+  const zone = timeZone.trim();
+  return zone || VISIT_REPORT_TIME_ZONE;
+}
+
+function readZonedClock(instant: Date, timeZone: string): ZonedClock | null {
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(instant);
+  } catch {
+    return null;
+  }
+  const read = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  const year = Number(read("year"));
+  const month = Number(read("month"));
+  let day = Number(read("day"));
+  let hour = Number(read("hour"));
+  const minute = Number(read("minute"));
+  const second = Number(read("second"));
+  if (![year, month, day, hour, minute, second].every((part) => Number.isInteger(part))) return null;
+  if (hour === 24) {
+    const next = new Date(Date.UTC(year, month - 1, day + 1));
+    day = next.getUTCDate();
+    const nextMonth = next.getUTCMonth() + 1;
+    const nextYear = next.getUTCFullYear();
+    return {
+      date: `${nextYear}-${String(nextMonth).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+      time: `00:${String(minute).padStart(2, "0")}`,
+      second: String(second).padStart(2, "0"),
+    };
+  }
+  return {
+    date: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+    time: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+    second: String(second).padStart(2, "0"),
+  };
+}
+
+function clockInZone(value: string | null | undefined, timeZone: string): { date: string; time: string } | null {
+  if (!value) return null;
+  const instant = new Date(value);
+  if (Number.isNaN(instant.getTime())) return null;
+  const zone = reportZone(timeZone);
+  const parts = readZonedClock(instant, zone) ?? (zone === VISIT_REPORT_TIME_ZONE ? null : readZonedClock(instant, VISIT_REPORT_TIME_ZONE));
+  if (!parts) return null;
+  return { date: parts.date, time: parts.time };
+}
+
+function zoneOffsetMs(instant: Date, timeZone: string): number | null {
+  const parts = readZonedClock(instant, timeZone);
+  if (!parts) return null;
+  const [year, month, day] = parts.date.split("-").map(Number);
+  const [hour, minute] = parts.time.split(":").map(Number);
+  const asUtc = Date.UTC(year, month - 1, day, hour, minute, Number(parts.second));
+  return asUtc - instant.getTime();
+}
+
+function zonedDateTimeToIso(date: string, time: string, timeZone: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !CLOCK_TIME.test(time)) return null;
+  const zone = reportZone(timeZone);
+  const [year, month, day] = date.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  const wallAsUtc = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+  let utc = wallAsUtc;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const offset = zoneOffsetMs(new Date(utc), zone);
+    if (offset == null) return null;
+    const next = wallAsUtc - offset;
+    if (next === utc) break;
+    utc = next;
+  }
+  const instant = new Date(utc);
+  const parts = readZonedClock(instant, zone);
+  if (!parts || parts.date !== date || parts.time !== time) return null;
+  return instant.toISOString();
+}
+
+export function visitTimeDraft(baseline: VisitTimeBaseline, timeZone: string): VisitTimeDraft {
+  const checkIn = clockInZone(baseline.checkInAt, timeZone);
+  const completed = clockInZone(baseline.completedAt, timeZone);
+  return {
+    scheduledStartTime: toHhmm(baseline.scheduledStartTime),
+    scheduledEndTime: toHhmm(baseline.scheduledEndTime),
+    checkInDate: checkIn?.date ?? "",
+    checkInTime: checkIn?.time ?? "",
+    completedDate: completed?.date ?? "",
+    completedTime: completed?.time ?? "",
+    reason: "",
+  };
+}
+
+function instantEdit(
+  initialIso: string | null,
+  date: string,
+  time: string,
+  timeZone: string,
+): { changed: boolean; iso: string | null; error: string } {
+  const dateValue = date.trim();
+  const timeValue = time.trim();
+  const shown = clockInZone(initialIso, timeZone);
+  if ((shown?.date ?? "") === dateValue && (shown?.time ?? "") === timeValue) {
+    return { changed: false, iso: initialIso, error: "" };
+  }
+  if (!dateValue || !timeValue) return { changed: false, iso: null, error: "Enter a date and time." };
+  const iso = zonedDateTimeToIso(dateValue, timeValue, timeZone);
+  if (!iso) return { changed: false, iso: null, error: "Enter a valid date and time." };
+  return { changed: true, iso, error: "" };
+}
+
+export function buildVisitTimeCorrection(
+  baseline: VisitTimeBaseline,
+  draft: VisitTimeDraft,
+  timeZone: string,
+): { body: VisitTimeCorrectionBody } | { fields: Record<string, string> } {
+  const fields: Record<string, string> = {};
+  const reasonResult = validateCorrectionReason(draft.reason);
+  if ("error" in reasonResult) fields.reason = reasonResult.error;
+
+  const start = draft.scheduledStartTime.trim();
+  const end = draft.scheduledEndTime.trim();
+  const scheduledChanged = start !== toHhmm(baseline.scheduledStartTime) || end !== toHhmm(baseline.scheduledEndTime);
+  if (scheduledChanged) {
+    if (!CLOCK_TIME.test(start)) fields.scheduledStartTime = "Enter a start time.";
+    if (!CLOCK_TIME.test(end)) fields.scheduledEndTime = "Enter an end time.";
+    if (!fields.scheduledStartTime && !fields.scheduledEndTime) {
+      const startMinutes = minutesFromHhmm(start);
+      const endMinutes = minutesFromHhmm(end);
+      if (startMinutes == null || endMinutes == null || endMinutes <= startMinutes) {
+        fields.scheduledEndTime = "End time must be after the start time.";
+      }
+    }
+  }
+
+  const checkIn = instantEdit(baseline.checkInAt, draft.checkInDate, draft.checkInTime, timeZone);
+  const completed = instantEdit(baseline.completedAt, draft.completedDate, draft.completedTime, timeZone);
+  if (checkIn.error) fields.checkInAt = checkIn.error;
+  if (completed.error) fields.completedAt = completed.error;
+
+  const resultingCheckIn = checkIn.changed ? checkIn.iso : baseline.checkInAt;
+  const resultingCompleted = completed.changed ? completed.iso : baseline.completedAt;
+  if ((checkIn.changed || completed.changed) && !fields.checkInAt && !fields.completedAt && resultingCheckIn && resultingCompleted) {
+    const checkMs = new Date(resultingCheckIn).getTime();
+    const doneMs = new Date(resultingCompleted).getTime();
+    if (Number.isFinite(checkMs) && Number.isFinite(doneMs)) {
+      if (doneMs < checkMs) fields.completedAt = "Completed time must be at or after check-in.";
+      else if (doneMs - checkMs > DAY_MS) fields.completedAt = "Completed time must be at most 24 hours after check-in.";
+    }
+  }
+
+  const body: VisitTimeCorrectionBody = {
+    reason: "reason" in reasonResult ? reasonResult.reason : draft.reason.trim(),
+  };
+  if (scheduledChanged && !fields.scheduledStartTime && !fields.scheduledEndTime) {
+    body.scheduledStartTime = start;
+    body.scheduledEndTime = end;
+  }
+  if (checkIn.changed && checkIn.iso && !fields.checkInAt) body.checkInAt = checkIn.iso;
+  if (completed.changed && completed.iso && !fields.completedAt) body.completedAt = completed.iso;
+
+  const hasTime = body.scheduledStartTime != null || body.checkInAt != null || body.completedAt != null;
+  const timeFieldError = Boolean(
+    fields.scheduledStartTime || fields.scheduledEndTime || fields.checkInAt || fields.completedAt,
+  );
+  if (!hasTime && !timeFieldError) fields.body = "At least one time is required";
+  if (Object.keys(fields).length > 0) return { fields };
+  return { body };
+}
+
+function clockWindow(start: string | null, end: string | null): string {
+  if (!start && !end) return "—";
+  return `${formatClock(start)} – ${formatClock(end)}`;
+}
+
+export function timeAdjustmentLines(adjustment: VisitReportTimeAdjustment, timeZone: string): string[] {
+  const lines: string[] = [];
+  const scheduledChanged = [
+    adjustment.previousScheduledStartTime,
+    adjustment.previousScheduledEndTime,
+    adjustment.scheduledStartTime,
+    adjustment.scheduledEndTime,
+  ].some((value) => value != null);
+  if (scheduledChanged) {
+    lines.push(
+      `Scheduled ${clockWindow(adjustment.previousScheduledStartTime, adjustment.previousScheduledEndTime)} → ${clockWindow(adjustment.scheduledStartTime, adjustment.scheduledEndTime)}`,
+    );
+  }
+  if (adjustment.previousCheckInAt || adjustment.checkInAt) {
+    lines.push(
+      `Check-in ${formatReportTimestamp(adjustment.previousCheckInAt, timeZone)} → ${formatReportTimestamp(adjustment.checkInAt, timeZone)}`,
+    );
+  }
+  if (adjustment.previousCompletedAt || adjustment.completedAt) {
+    lines.push(
+      `Completed ${formatReportTimestamp(adjustment.previousCompletedAt, timeZone)} → ${formatReportTimestamp(adjustment.completedAt, timeZone)}`,
+    );
+  }
+  return lines;
 }
 
 export function periodDateHint(period: VisitReportPeriod): string {

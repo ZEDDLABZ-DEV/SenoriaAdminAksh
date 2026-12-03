@@ -790,6 +790,21 @@ export interface VisitReportAdjustment {
   admin: VisitReportPerson;
 }
 
+export interface VisitReportTimeAdjustment {
+  id: string;
+  reason: string;
+  createdAt: string | null;
+  admin: VisitReportPerson;
+  previousScheduledStartTime: string | null;
+  previousScheduledEndTime: string | null;
+  scheduledStartTime: string | null;
+  scheduledEndTime: string | null;
+  previousCheckInAt: string | null;
+  previousCompletedAt: string | null;
+  checkInAt: string | null;
+  completedAt: string | null;
+}
+
 export interface VisitReportCarePlan {
   id: string;
   name: string;
@@ -801,6 +816,7 @@ export interface VisitReportRow {
   serviceDate: string;
   status: string;
   canAdjustHours: boolean;
+  canAdjustTimes: boolean;
   caregiver: VisitReportPerson;
   client: VisitReportPerson;
   carePlan: VisitReportCarePlan | null;
@@ -823,6 +839,7 @@ export interface VisitReportRow {
   };
   items: VisitReportItem[];
   adjustments: VisitReportAdjustment[];
+  timeAdjustments: VisitReportTimeAdjustment[];
   locationStreet: string;
   locationCity: string;
   locationState: string;
