@@ -4,7 +4,6 @@ import type { VisitReport, VisitReportItem, VisitReportRow } from "@/lib/api/typ
 import { formatWeekdayDate } from "@/lib/format";
 import {
   formatCompletionRate,
-  formatHours,
   formatReportTimestamp,
   formatReportWindow,
   itemTypeLabel,
@@ -114,8 +113,8 @@ export function buildVisitReportPdf(input: {
     { label: "Pending", value: report.summary.pendingDays.toLocaleString() },
     { label: "Missed", value: report.summary.missedDays.toLocaleString() },
     { label: "Cancelled", value: report.summary.cancelledDays.toLocaleString() },
-    { label: "Total hours", value: formatHours(report.summary.totalHours) },
-    { label: "Average hours", value: formatHours(report.summary.averageHours) },
+    { label: "Total hours", value: report.summary.totalHoursLabel ?? "" },
+    { label: "Average hours", value: report.summary.averageHoursLabel ?? "" },
     { label: "Completion rate", value: formatCompletionRate(report.summary.completionRate) },
   ];
   const gridGap = 8;
@@ -136,8 +135,14 @@ export function buildVisitReportPdf(input: {
     doc.setFontSize(7.5);
     doc.text(item.label.toUpperCase(), x + 10, top + 18);
     writeColor(INK);
+    doc.setFont("helvetica", "bold");
     doc.setFontSize(15);
-    doc.text(item.value, x + 10, top + 40);
+    const valueWidth = cellWidth - 20;
+    const wrapped = item.value ? wrap(item.value, valueWidth) : [];
+    const compact = wrapped.length > 1;
+    if (compact) doc.setFontSize(11);
+    const valueLines = (compact ? wrap(item.value, valueWidth) : wrapped).slice(0, 2);
+    if (valueLines.length > 0) doc.text(valueLines, x + 10, compact ? top + 34 : top + 40);
   });
   y += cellHeight * 2 + gridGap + 24;
 
@@ -179,9 +184,9 @@ export function buildVisitReportPdf(input: {
     const facts: Array<[string, string]> = [
       ["Client name", personLabel(row.client, "Unknown")],
       ["Caregiver name", personLabel(row.caregiver, "Unknown")],
-      ["Working hours", formatHours(row.hoursUsed)],
+      ["Working hours", row.hoursUsedLabel ?? ""],
     ];
-    const workingHoursWidth = 92;
+    const workingHoursWidth = 148;
     const nameWidth = (textWidth - workingHoursWidth - columnGap * 2) / 2;
     doc.setFont("helvetica", "normal");
     doc.setFontSize(11);

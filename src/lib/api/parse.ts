@@ -794,6 +794,7 @@ function parseReportAdjustment(value: Record<string, unknown>): VisitReportAdjus
   return {
     id: str(value.id),
     adjustedHours: optionalNumber(value.adjustedHours),
+    adjustedHoursLabel: nullableStr(value.adjustedHoursLabel),
     reason: str(value.reason),
     createdAt: nullableStr(value.createdAt),
     admin: parseReportPerson(value.admin),
@@ -835,11 +836,15 @@ export function parseVisitReportRow(value: unknown): VisitReportRow {
     scheduledStartTime: str(record.scheduledStartTime),
     scheduledEndTime: str(record.scheduledEndTime),
     scheduledHours: optionalNumber(record.scheduledHours),
+    scheduledHoursLabel: nullableStr(record.scheduledHoursLabel),
     checkInAt: nullableStr(record.checkInAt),
     completedAt: nullableStr(record.completedAt),
     originalHours: optionalNumber(record.originalHours),
+    originalHoursLabel: nullableStr(record.originalHoursLabel),
     adjustedHours: optionalNumber(record.adjustedHours),
+    adjustedHoursLabel: nullableStr(record.adjustedHoursLabel),
     hoursUsed: optionalNumber(record.hoursUsed),
+    hoursUsedLabel: nullableStr(record.hoursUsedLabel),
     arrival: parseReportArrival(record.arrival),
     counts: {
       tasks: parseReportCount(counts?.tasks),
@@ -877,7 +882,9 @@ function parseReportSummary(value: unknown): VisitReportSummary {
     missedDays: int(record?.missedDays),
     cancelledDays: int(record?.cancelledDays),
     totalHours: optionalNumber(record?.totalHours),
+    totalHoursLabel: nullableStr(record?.totalHoursLabel),
     averageHours: optionalNumber(record?.averageHours),
+    averageHoursLabel: nullableStr(record?.averageHoursLabel),
     completionRate: optionalNumber(record?.completionRate),
   };
 }

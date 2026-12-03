@@ -785,6 +785,7 @@ export interface VisitReportItem {
 export interface VisitReportAdjustment {
   id: string;
   adjustedHours: number | null;
+  adjustedHoursLabel: string | null;
   reason: string;
   createdAt: string | null;
   admin: VisitReportPerson;
@@ -825,11 +826,15 @@ export interface VisitReportRow {
   scheduledStartTime: string;
   scheduledEndTime: string;
   scheduledHours: number | null;
+  scheduledHoursLabel: string | null;
   checkInAt: string | null;
   completedAt: string | null;
   originalHours: number | null;
+  originalHoursLabel: string | null;
   adjustedHours: number | null;
+  adjustedHoursLabel: string | null;
   hoursUsed: number | null;
+  hoursUsedLabel: string | null;
   arrival: VisitReportArrival;
   counts: {
     tasks: VisitReportCount;
@@ -861,7 +866,9 @@ export interface VisitReportSummary {
   missedDays: number;
   cancelledDays: number;
   totalHours: number | null;
+  totalHoursLabel: string | null;
   averageHours: number | null;
+  averageHoursLabel: string | null;
   completionRate: number | null;
 }
 

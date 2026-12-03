@@ -39,7 +39,6 @@ import {
   VISIT_REPORT_TIME_ZONE,
   arrivalLabel,
   formatCompletionRate,
-  formatHours,
   formatReportTimestamp,
   formatReportWindow,
   formatVisitLocation,
@@ -459,8 +458,8 @@ function VisitDayCard({
             ) : (
               scheduledWindow(row)
             )}
-            {row.scheduledHours != null ? (
-              <span className="block text-xs text-muted">{formatHours(row.scheduledHours)} scheduled hours</span>
+            {row.scheduledHoursLabel ? (
+              <span className="block text-xs text-muted">{row.scheduledHoursLabel}</span>
             ) : null}
           </dd>
         </div>
@@ -507,18 +506,18 @@ function VisitDayCard({
         <div>
           <dt className="text-xs font-semibold tracking-wide text-muted uppercase">Hours used</dt>
           <dd className="mt-1 text-sm">
-            {canCorrectHours ? (
+            {row.hoursUsedLabel && canCorrectHours ? (
               <button
                 type="button"
                 className="font-semibold text-pine underline decoration-pine/40 underline-offset-2 hover:decoration-pine disabled:opacity-50"
-                aria-label={`Correct hours used, currently ${formatHours(row.hoursUsed)}`}
+                aria-label={`Correct hours used, currently ${row.hoursUsedLabel}`}
                 disabled={locked}
                 onClick={openHoursCorrection}
               >
-                {formatHours(row.hoursUsed)}
+                {row.hoursUsedLabel}
               </button>
             ) : (
-              formatHours(row.hoursUsed)
+              row.hoursUsedLabel
             )}
           </dd>
         </div>
@@ -578,6 +577,18 @@ function VisitDayCard({
               <dt className="text-xs font-semibold tracking-wide text-muted uppercase">Location</dt>
               <dd className="mt-1 text-sm">{location || "—"}</dd>
             </div>
+            {row.originalHoursLabel ? (
+              <div>
+                <dt className="text-xs font-semibold tracking-wide text-muted uppercase">Original hours</dt>
+                <dd className="mt-1 text-sm">{row.originalHoursLabel}</dd>
+              </div>
+            ) : null}
+            {row.adjustedHoursLabel ? (
+              <div>
+                <dt className="text-xs font-semibold tracking-wide text-muted uppercase">Adjusted hours</dt>
+                <dd className="mt-1 text-sm">{row.adjustedHoursLabel}</dd>
+              </div>
+            ) : null}
           </dl>
 
           <div>
@@ -622,8 +633,8 @@ function VisitDayCard({
             {row.adjustments.length > 0 ? (
               <ul className="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-card">
                 {row.adjustments.map((adjustment) => (
-                  <li key={adjustment.id || `${adjustment.createdAt}-${adjustment.adjustedHours}`} className="px-3 py-3 text-sm">
-                    <p className="font-medium">{formatHours(adjustment.adjustedHours)} hours</p>
+                  <li key={adjustment.id || `${adjustment.createdAt}-${adjustment.adjustedHoursLabel}`} className="px-3 py-3 text-sm">
+                    {adjustment.adjustedHoursLabel ? <p className="font-medium">{adjustment.adjustedHoursLabel}</p> : null}
                     <p className="mt-1 whitespace-pre-wrap">{adjustment.reason || "—"}</p>
                     <p className="mt-1 text-muted">
                       {formatReportTimestamp(adjustment.createdAt, timeZone)} · {personLabel(adjustment.admin, "Admin")}
@@ -787,7 +798,7 @@ export function VisitReportScreen() {
         rows: next.rows.map((item) => {
           if (!sameVisitRow(item, row)) return item;
           if (source === "times") return row;
-          return { ...item, hoursUsed: row.hoursUsed };
+          return { ...item, hoursUsed: row.hoursUsed, hoursUsedLabel: row.hoursUsedLabel };
         }),
       });
     } catch (caught: unknown) {
@@ -846,8 +857,8 @@ export function VisitReportScreen() {
         { label: "Pending", value: report.summary.pendingDays.toLocaleString() },
         { label: "Missed", value: report.summary.missedDays.toLocaleString() },
         { label: "Cancelled", value: report.summary.cancelledDays.toLocaleString() },
-        { label: "Total hours", value: formatHours(report.summary.totalHours) },
-        { label: "Average hours", value: formatHours(report.summary.averageHours) },
+        { label: "Total hours", value: report.summary.totalHoursLabel ?? "" },
+        { label: "Average hours", value: report.summary.averageHoursLabel ?? "" },
         { label: "Completion rate", value: formatCompletionRate(report.summary.completionRate) },
       ]
     : [];
