@@ -48,6 +48,7 @@ import {
   reportFilterMessage,
   reportRequestError,
   reportToday,
+  mergeTimeCorrection,
   sameVisitRow,
   buildVisitTimeCorrection,
   timeAdjustmentLines,
@@ -793,7 +794,10 @@ export function VisitReportScreen() {
       if (!current) return current;
       return {
         ...current,
-        rows: current.rows.map((item) => (sameVisitRow(item, row) ? row : item)),
+        rows: current.rows.map((item) => {
+          if (!sameVisitRow(item, row)) return item;
+          return source === "times" ? mergeTimeCorrection(item, row, "corrected") : row;
+        }),
       };
     });
     try {
@@ -803,7 +807,7 @@ export function VisitReportScreen() {
         ...next,
         rows: next.rows.map((item) => {
           if (!sameVisitRow(item, row)) return item;
-          if (source === "times") return row;
+          if (source === "times") return mergeTimeCorrection(item, row, "current");
           return { ...item, hoursUsed: row.hoursUsed, hoursUsedLabel: row.hoursUsedLabel };
         }),
       });

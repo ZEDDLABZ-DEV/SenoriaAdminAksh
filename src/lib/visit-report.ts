@@ -230,6 +230,38 @@ export function sameVisitRow(left: VisitReportRow, right: VisitReportRow): boole
   return left.appointmentId === right.appointmentId && left.serviceDate === right.serviceDate;
 }
 
+/**
+ * Corrected times win. Hour labels come from the reloaded report row when it has
+ * them, because a time edit recalculates hours used and the correction body can omit that label.
+ */
+export function mergeTimeCorrection(
+  current: VisitReportRow,
+  corrected: VisitReportRow,
+  hoursFrom: "current" | "corrected" = "current",
+): VisitReportRow {
+  const hours = hoursFrom === "corrected" ? corrected : current;
+  const hoursFallback = hoursFrom === "corrected" ? current : corrected;
+  return {
+    ...current,
+    ...corrected,
+    scheduledStartTime: corrected.scheduledStartTime || current.scheduledStartTime,
+    scheduledEndTime: corrected.scheduledEndTime || current.scheduledEndTime,
+    scheduledHours: corrected.scheduledHours ?? current.scheduledHours,
+    scheduledHoursLabel: corrected.scheduledHoursLabel ?? current.scheduledHoursLabel,
+    checkInAt: corrected.checkInAt ?? current.checkInAt,
+    completedAt: corrected.completedAt ?? current.completedAt,
+    hoursUsed: hours.hoursUsed ?? hoursFallback.hoursUsed,
+    hoursUsedLabel: hours.hoursUsedLabel ?? hoursFallback.hoursUsedLabel,
+    originalHours: hours.originalHours ?? hoursFallback.originalHours,
+    originalHoursLabel: hours.originalHoursLabel ?? hoursFallback.originalHoursLabel,
+    adjustedHours: hours.adjustedHours ?? hoursFallback.adjustedHours,
+    adjustedHoursLabel: hours.adjustedHoursLabel ?? hoursFallback.adjustedHoursLabel,
+    adjustments: hours.adjustments.length > 0 ? hours.adjustments : hoursFallback.adjustments,
+    timeAdjustments: corrected.timeAdjustments.length > 0 ? corrected.timeAdjustments : current.timeAdjustments,
+    arrival: hoursFrom === "current" && current.arrival.status ? current.arrival : corrected.arrival.status ? corrected.arrival : current.arrival,
+  };
+}
+
 export function personLabel(person: { firstName: string; lastName: string } | null | undefined, fallback = "—"): string {
   if (!person) return fallback;
   return fullName(person.firstName, person.lastName, fallback);
